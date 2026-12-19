@@ -1,0 +1,9 @@
+policy,macro_f1,accuracy,nei_recall,false_abstain_rate,abstain_rate
+D_citation_rank,0.722,0.7353,0.474,0.089,0.2173
+E_combined_C_D,0.722,0.7353,0.474,0.089,0.2173
+B_p5_score,0.7124,0.7323,0.414,0.058,0.1767
+G_strict_BD,0.7079,0.7293,0.401,0.056,0.171
+no_guardrail,0.7003,0.724,0.381,0.054,0.163
+C_score_and_conf,0.7003,0.724,0.381,0.054,0.163
+F_conf_only,0.7003,0.724,0.381,0.054,0.163
+A_p25_score,0.6986,0.703,0.565,0.1835,0.3107

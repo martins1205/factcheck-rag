@@ -1,0 +1,4 @@
+run,dataset,n_train,n_eval,macro_f1,accuracy,method
+tfidf_fever2fever,fever,145449,3000,0.5522532666526064,0.5523333333333333,tfidf_lr_no_retrieval
+tfidf_liar2liar,liar,10240,1267,0.428013163307281,0.430939226519337,tfidf_lr_no_retrieval
+tfidf_fever2liar,liar,145449,1267,0.3104035291440678,0.34648776637726914,tfidf_lr_no_retrieval

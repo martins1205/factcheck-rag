@@ -1,0 +1,5 @@
+method,n_claims,recall@1,recall@3,recall@5,recall@10
+dense_minilm,2000,0.8765,0.936,0.948,0.9645
+bm25,2000,0.7775,0.86,0.916,0.958
+hybrid_rrf,2000,0.8695,0.953,0.973,0.9835
+hybrid_rerank,2000,0.954,0.983,0.9855,0.987
