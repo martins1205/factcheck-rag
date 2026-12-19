@@ -1,303 +1,583 @@
 # Fact-Check RAG
+### Evidence-Grounded Fake News Detection Using Hybrid Retrieval, Reranking and Large Language Models
 
-Evidence-grounded claim verification: `claim → hybrid retrieval → cross-encoder rerank → LLM verdict + citations → abstention guardrail`.
+[![Python](https://img.shields.io/badge/Python-3.11-blue.svg)](https://www.python.org/)
+[![PyTorch](https://img.shields.io/badge/PyTorch-2.6-orange.svg)](https://pytorch.org/)
+[![FastAPI](https://img.shields.io/badge/API-FastAPI-009688.svg)](https://fastapi.tiangolo.com/)
+[![Streamlit](https://img.shields.io/badge/Frontend-Streamlit-FF4B4B.svg)](https://streamlit.io/)
 
-Evaluated on FEVER (3,000 claims) and LIAR (1,267 claims), with a four-layer ablation over retrieval, verdict accuracy, citation faithfulness, and abstention.
+## 1. Project Overview
+
+Fact-Check RAG is an evidence-grounded claim verification research prototype that combines information retrieval, neural reranking and large language models (LLMs) to assess the veracity of factual claims.
+
+The system retrieves relevant evidence from a Wikipedia-derived corpus, ranks the retrieved passages, and uses an LLM to generate a structured verdict supported by citations. An abstention mechanism is also incorporated to reduce unsupported predictions when the available evidence is insufficient.
+
+The research evaluates the system using two benchmark datasets: **FEVER** and **LIAR**.
+
+The central research question is whether combining hybrid retrieval, cross-encoder reranking and evidence-based reasoning can improve claim verification while maintaining citation faithfulness and appropriate uncertainty handling.
+
+### Research pipeline
+
+```text
+          INPUT CLAIM
+               |
+               v
+      HYBRID INFORMATION RETRIEVAL
+         /             \
+       BM25        Dense MiniLM
+         \             /
+          RRF FUSION
+               |
+               v
+       CROSS-ENCODER RERANKING
+               |
+               v
+        TOP-5 EVIDENCE PASSAGES
+               |
+               v
+       LLM VERDICT GENERATION
+        (gpt-4o-mini)
+               |
+               v
+       CITATION-RANK GUARDRAIL
+               |
+               v
+       FINAL VERDICT + EVIDENCE
+```
+
+The system produces one of three verdicts:
+
+- **SUPPORTED:** The retrieved evidence supports the claim.
+- **REFUTED:** The retrieved evidence contradicts the claim.
+- **NOT ENOUGH INFORMATION (NEI):** The available evidence is insufficient to make a reliable decision.
 
 ---
 
-## Key findings
+## 2. Key Research Findings
 
-| Layer | Result | Baseline | Δ |
-|---|---|---|---|
-| Retrieval (R@1, n=2,000) | Hybrid + rerank **0.9540** | Dense 0.8765 | **+7.75 pt** |
-| Verdict accuracy (macro F1, FEVER) | LLM + retrieval **0.7003** | TF-IDF LR 0.5523 | **+14.8 pt** |
-| Citation faithfulness | Precision **0.900**, recall 0.868 | — | — |
-| Abstention (RQ4) | Guardrail **0.7220** | No guardrail 0.7003 | **+2.17 pt** |
-| Cross-dataset transfer (LIAR) | 0.2137 | Cross-domain baseline 0.3104 | **−9.7 pt** (negative, see below) |
+The experiments demonstrate improvements in retrieval performance, FEVER verdict classification and citation faithfulness. However, cross-dataset transfer to LIAR remains a significant limitation.
 
-**Headline**: a RAG pipeline with hybrid retrieval and cross-encoder reranking improves FEVER verdict F1 by ~15 points over a bag-of-words baseline, and 90% of its citations are actual gold evidence pages. Cross-dataset transfer to LIAR **fails** — the LLM abstains on ~95% of LIAR claims, which is the correct behaviour when the FEVER-derived corpus does not cover LIAR's political topics.
+| Research component | Main result | Comparison |
+|---|---:|---:|
+| Retrieval Recall@1 | **95.40%** | Dense retrieval: 87.65% |
+| FEVER macro F1 | **70.03%** | TF-IDF baseline: 55.23% |
+| Citation precision | **89.95%** | 2,000 evaluated claims |
+| Citation recall | **86.82%** | 2,000 evaluated claims |
+| Guardrail macro F1 | **72.20%** | No guardrail: 70.03% |
+| LIAR transfer macro F1 | **21.37%** | Cross-domain TF-IDF: 31.04% |
+
+### Main conclusions
+
+1. Hybrid retrieval combined with cross-encoder reranking achieves a Recall@1 of 95.40% on the restricted FEVER evidence corpus.
+2. LLM-based verification improves FEVER macro F1 by approximately 14.8 percentage points over the TF-IDF baseline.
+3. Citation precision reaches approximately 90%, indicating strong alignment between generated citations and gold evidence pages.
+4. A citation-rank-based abstention mechanism improves FEVER macro F1 from 70.03% to 72.20%.
+5. Transfer to LIAR performs poorly, highlighting the importance of evidence-corpus coverage and cross-domain generalisation.
+
+**Important qualification:** The retrieval results are based on a restricted evidence corpus containing pages associated with FEVER gold evidence. They should not be interpreted as full-Wikipedia retrieval performance.
 
 ---
 
-## Research questions
+## 3. Research Questions and Contributions
 
-| RQ | Answer | Status |
+The research is organised around four questions.
+
+| Research question | Investigation | Main finding |
 |---|---|---|
-| **RQ1** — Does hybrid retrieval with reranking improve accuracy over dense-only or no retrieval? | Yes. Hybrid+rerank beats dense by +7.75 pt R@1 and +3.75 pt R@5. | ✅ |
-| **RQ2** — How well does a FEVER-trained model transfer to LIAR? | **It does not.** LIAR macro F1 0.2137, below the 0.3104 cross-domain TF-IDF baseline. The LLM abstains on 95% of claims because the FEVER-derived corpus does not cover LIAR topics. | ✅ (negative) |
-| **RQ3** — Are generated explanations faithful to retrieved evidence? | Yes. Citation precision 0.900, recall 0.868 on 2,000 SUPPORTED/REFUTED claims. | ✅ |
-| **RQ4** — Does an abstention mechanism reduce confident wrong verdicts? | Yes — but only the **citation-rank** signal works. NEI recall 0.381 → 0.474, macro F1 0.7003 → 0.7220, false abstain rate 5.4% → 8.9%. | ✅ |
+| RQ1 | Does hybrid retrieval with reranking improve evidence retrieval? | Yes. Hybrid reranking achieves 95.40% Recall@1. |
+| RQ2 | How well does the system transfer from FEVER to LIAR? | Poor transfer: macro F1 falls to 0.2137. |
+| RQ3 | Are generated explanations supported by retrieved evidence? | Citation precision of 0.8995 and recall of 0.8682. |
+| RQ4 | Can an abstention mechanism reduce unsupported verdicts? | Citation-rank guardrail improves macro F1 to 0.7220. |
+
+### Main research contributions
+
+- A hybrid retrieval architecture combining BM25 and dense semantic search.
+- Cross-encoder reranking to improve evidence relevance.
+- Quantitative evaluation of citation precision and recall.
+- An offline comparison of eight abstention policies.
+- An investigation of cross-dataset generalisation using FEVER and LIAR.
+- An empirical finding that citation rank is more useful than the tested confidence signals for abstention.
 
 ---
 
-## Results
+## 4. Experimental Results
 
-### RQ1 — Retrieval ablation
+### 4.1 RQ1 — Retrieval Performance
 
-Page-level Recall@k on 2,000 FEVER eval claims with gold evidence. "Page-level" = did the gold Wikipedia page appear among the top-k retrieved chunks.
+The retrieval experiment compares four approaches using 2,000 FEVER evaluation claims with gold evidence.
 
-| Method | R@1 | R@3 | R@5 | R@10 |
-|---|---|---|---|---|
+Recall@k measures whether the gold Wikipedia evidence page appears within the top-k retrieved passages.
+
+| Retrieval method | R@1 | R@3 | R@5 | R@10 |
+|---|---:|---:|---:|---:|
 | BM25 | 0.7775 | 0.8600 | 0.9160 | 0.9580 |
-| Dense (all-MiniLM-L6-v2) | 0.8765 | 0.9360 | 0.9480 | 0.9645 |
-| Hybrid (RRF, k=60) | 0.8695 | 0.9530 | 0.9730 | 0.9835 |
-| **Hybrid + Cross-encoder rerank** | **0.9540** | **0.9830** | **0.9855** | **0.9870** |
+| Dense MiniLM | 0.8765 | 0.9360 | 0.9480 | 0.9645 |
+| Hybrid RRF | 0.8695 | 0.9530 | 0.9730 | 0.9835 |
+| **Hybrid + Cross-encoder** | **0.9540** | **0.9830** | **0.9855** | **0.9870** |
 
-**Interpretation:**
+**Interpretation**
 
-- **RRF is a recall-ceiling lifter, not a top-1 improver.** Hybrid RRF R@1 (0.8695) is *slightly below* dense alone (0.8765), but R@3/R@5/R@10 are higher — fusion trades top-1 precision for higher coverage.
-- **The cross-encoder does the heavy lifting.** +8.45 pt R@1 over RRF (0.8695 → 0.9540) — the reranker is not just reordering RRF's top-1, it is *fixing RRF's mistakes*.
-- **BM25 earns its place through fusion.** BM25 alone is worst on every metric, but hybrid RRF's R@5 (0.9730) is 2.5 pt above dense's (0.9480) — BM25 is contributing unique candidates.
+Hybrid retrieval does not improve every ranking position by itself. Its R@1 is slightly lower than dense retrieval, but it improves coverage at R@3, R@5 and R@10.
 
-### RQ2 — Verdict accuracy across datasets
+The cross-encoder produces the strongest improvement. It raises R@1 from 0.8695 to 0.9540, an improvement of 8.45 percentage points over hybrid RRF.
 
-Three-way macro F1 (SUPPORTED / REFUTED / NEI).
+This suggests that BM25 contributes additional candidate passages that dense retrieval may not identify, while cross-encoder reranking improves the final ordering of the evidence.
 
-| Method | FEVER | LIAR (in-domain) | LIAR (FEVER → LIAR) |
-|---|---|---|---|
+### 4.2 RQ2 — Verdict Accuracy and Cross-Dataset Generalisation
+
+The classification task uses three verdict categories: SUPPORTED, REFUTED and NEI.
+
+#### Overall macro F1
+
+| Model | FEVER | LIAR in-domain | LIAR cross-domain |
+|---|---:|---:|---:|
 | TF-IDF + Logistic Regression | 0.5523 | 0.4280 | 0.3104 |
-| LLM (gpt-4o-mini) + retrieval, no guardrail | **0.7003** | — | **0.2137** ❌ |
-| LLM + retrieval + `D_citation_rank` guardrail | **0.7220** | — | — |
+| LLM + retrieval | 0.7003 | — | 0.2137 |
+| LLM + retrieval + guardrail | 0.7220 | — | — |
 
-FEVER per-class breakdown (no guardrail):
+The LLM-based system improves FEVER macro F1 by 14.80 percentage points over the TF-IDF baseline.
+
+However, its cross-domain performance on LIAR is substantially weaker. The score of 0.2137 is below the cross-domain TF-IDF baseline of 0.3104.
+
+#### FEVER per-class performance
 
 | Class | Precision | Recall | F1 | Support |
-|---|---|---|---|---|
+|---|---:|---:|---:|---:|
 | SUPPORTED | 0.756 | 0.924 | 0.832 | 1,000 |
 | REFUTED | 0.673 | 0.867 | 0.758 | 1,000 |
-| **NEI** | 0.779 | **0.381** | **0.512** | 1,000 |
+| NEI | 0.779 | 0.381 | 0.512 | 1,000 |
 
-**The NEI class is the weakness** — the LLM commits to SUPPORTED/REFUTED when it should abstain (recall 0.381). Precision is high (0.779), so when the LLM *does* abstain it is usually right; it just abstains too rarely. This is the empirical motivation for RQ4.
+The main weakness is the NEI category. Its recall of 0.381 indicates that the model frequently produces a definitive verdict when the evidence is insufficient.
 
-**LIAR transfer — negative result.** The LLM predicted NEI on almost every claim:
+This finding provides the motivation for the abstention experiments in RQ4.
+
+#### LIAR cross-domain performance
 
 | Class | Precision | Recall | F1 | Support |
-|---|---|---|---|---|
-| SUPPORTED | 0.400 | **0.004** | 0.009 | 449 |
-| REFUTED | 0.444 | **0.047** | 0.085 | 341 |
-| NEI | 0.380 | **0.977** | 0.547 | 477 |
+|---|---:|---:|---:|---:|
+| SUPPORTED | 0.400 | 0.004 | 0.009 | 449 |
+| REFUTED | 0.444 | 0.047 | 0.085 | 341 |
+| NEI | 0.380 | 0.977 | 0.547 | 477 |
 
-This is **not** a pipeline failure — it is the LLM correctly applying the "be skeptical when evidence is weak" rule. The FEVER-derived corpus (1,284 pages from FEVER gold evidence) does not cover LIAR's political topics, so retrieval returns irrelevant passages, and the LLM refuses to commit. That is what RQ4 asked for. The naive 3-way macro F1 penalises it heavily because 79% of LIAR claims are non-NEI.
+The model predicts NEI for almost all LIAR claims.
 
-**Caveat**: `verdict_metrics_liar.csv` reports the raw LLM only — no `D_citation_rank` guardrail was applied to LIAR. Adding one is a small extension (the guardrail operates on the saved `evidence_ids` + `final_verdict`).
+A plausible explanation is the restricted FEVER-derived evidence corpus. Its Wikipedia pages do not adequately cover the political topics represented in LIAR. Consequently, the system frequently lacks relevant evidence and tends to abstain.
 
-### RQ3 — Citation faithfulness
+This is an important negative result. Although conservative abstention can prevent unsupported verdicts, excessive abstention also reduces classification performance. The findings demonstrate that evidence coverage is essential for reliable cross-domain claim verification.
 
-Evaluated on 2,000 FEVER SUPPORTED/REFUTED claims with gold evidence:
+**Limitation:** The LIAR results report the raw LLM predictions without applying the D_citation_rank guardrail.
 
-| Metric | Value |
-|---|---|
-| Citation precision (mean) | **0.8995** |
-| Citation recall (mean) | 0.8682 |
-| Mean cited chunks per claim | 1.85 |
+### 4.3 RQ3 — Citation Faithfulness
 
-Precision 0.90 = 90% of the passages the LLM cites as justification are actual gold evidence pages. This is the strongest single result of the project — it distinguishes a system that looks right from one that is grounded in retrieved evidence.
+Citation faithfulness was evaluated on 2,000 FEVER SUPPORTED and REFUTED claims with gold evidence.
 
-### RQ4 — Guardrail / abstention
+| Metric | Result |
+|---|---:|
+| Mean citation precision | **0.8995** |
+| Mean citation recall | **0.8682** |
+| Mean cited passages per claim | 1.85 |
 
-Eight policies evaluated offline on the 3,000 saved FEVER verdicts. `p5`, `p10`, `p25` are quantiles of `top1_rerank_score` across the 3,000 claims (−2.806, −0.092, 3.031).
+Citation precision measures the proportion of cited passages that correspond to gold evidence pages.
+
+Citation recall measures the proportion of available gold evidence pages captured by the system's citations.
+
+The precision result indicates that approximately 90% of the cited passages match gold evidence pages. This provides evidence that the generated explanations are grounded in relevant retrieved material.
+
+However, citation matching does not establish that every generated statement is logically entailed by its cited passage. Further entailment-based evaluation would strengthen this assessment.
+
+### 4.4 RQ4 — Abstention and Guardrail Evaluation
+
+Eight abstention policies were evaluated offline using the 3,000 saved FEVER verdicts.
+
+The selected policy, D_citation_rank, examines the rank of the evidence passages cited by the LLM.
+
+**Policy definition**
+
+If the predicted verdict is not NEI and all cited evidence IDs are ranked below the top three positions (rank greater than 3), or no evidence IDs are provided, the system changes the verdict to NEI.
+
+The rationale is that weakly ranked or missing evidence may indicate that the model is making a decision without sufficiently strong supporting material.
+
+#### Guardrail comparison
 
 | Policy | Macro F1 | Accuracy | NEI recall | False abstain | Abstain rate |
-|---|---|---|---|---|---|
-| **D_citation_rank** (winner) | **0.7220** | **0.7353** | **0.474** | 0.089 | 0.217 |
+|---|---:|---:|---:|---:|---:|
+| **D_citation_rank** | **0.7220** | **0.7353** | 0.474 | 0.089 | 0.217 |
 | E_combined_C_D | 0.7220 | 0.7353 | 0.474 | 0.089 | 0.217 |
 | B_p5_score | 0.7124 | 0.7323 | 0.414 | 0.058 | 0.177 |
 | G_strict_BD | 0.7079 | 0.7293 | 0.401 | 0.056 | 0.171 |
-| no_guardrail | 0.7003 | 0.7240 | 0.381 | 0.054 | 0.163 |
+| No guardrail | 0.7003 | 0.7240 | 0.381 | 0.054 | 0.163 |
 | C_score_and_conf | 0.7003 | 0.7240 | 0.381 | 0.054 | 0.163 |
 | F_conf_only | 0.7003 | 0.7240 | 0.381 | 0.054 | 0.163 |
-| A_p25_score (original design) | 0.6986 | 0.7030 | 0.565 | **0.184** | 0.311 |
+| A_p25_score | 0.6986 | 0.7030 | 0.565 | 0.184 | 0.311 |
 
-**`D_citation_rank` definition**: if the LLM verdict is not NEI and all cited `evidence_ids` are > 3 (or empty), force NEI. Rationale: R@1 is 95.4%, so if the LLM had to reach for ranks 4–5, the top-ranked evidence was weak enough that it was guessing.
+The D_citation_rank policy improves macro F1 from 0.7003 to 0.7220, an increase of 2.17 percentage points.
 
-**What the table shows:**
+It also improves NEI recall from 0.381 to 0.474.
 
-- **D beats no-guardrail by +2.17 pt macro F1**, firing on 163 claims: 96 were true NEI (correct), 67 were non-NEI (false abstain). Precision of new abstentions: ~59%.
-- **Retrieval-side signals do not work.** `A_p25_score` (the original design) *hurts* F1 because it fires on 25% of claims and overrides correct verdicts. `C_score_and_conf` and `F_conf_only` fire **zero** times — gpt-4o-mini's confidence values are all ≥ 0.5, so confidence is not a usable signal.
-- **D and E are identical** — the extra confidence/score condition in E fires zero times. Only the citation-rank signal carries weight.
-- **Finding for RQ4**: *citation-rank is a better abstention signal than retrieval confidence or LLM confidence.* This connects RQ3 (faithfulness) and RQ4 (abstention) — a specific claim the original design did not anticipate.
+The experiments suggest that citation rank is more useful than the tested retrieval-score and LLM-confidence signals for this abstention task.
 
-Tuned result counts: `SUPPORTED 1,209 · REFUTED 1,139 · NEI 652` (total 3,000).
+The confidence-only policies did not change the results, indicating that the confidence values produced by the model were not sufficiently discriminative in this experiment.
 
----
+An important observation is that D_citation_rank and E_combined_C_D produce identical results. The additional conditions in E did not provide measurable improvements.
 
-## Caveats and limitations
-
-### ⚠️ Restricted corpus — the single most important caveat
-
-`evidence_corpus.parquet` contains **18,354 sentences from 1,284 Wikipedia pages** — the pages referenced as gold evidence by the FEVER eval claims. **All retrieval numbers above therefore reflect ranking quality given a known-plausible corpus, not end-to-end retrieval over the 5.4M-page Wikipedia dump.**
-
-End-to-end retrieval over the full dump is Phase 5 work. Any recall reported here is an **upper bound**.
-
-### LIAR transfer is negative, not merely "weak"
-
-The 0.2137 LIAR F1 is below the 0.3104 cross-domain TF-IDF baseline. The likely cause is corpus coverage (FEVER-derived pages ≠ LIAR political topics); a supporting diagnostic (top-1 rerank score distributions for FEVER vs LIAR, and accuracy on committed predictions) is a pending addition to `src/eval/`.
-
-### Model choice
-
-Local `Qwen2.5-1.5B-Instruct` (4-bit) was tried first and **failed**: citation precision 0.0, and it over-abstained on claims with confident retrieval. Results in this README use `gpt-4o-mini`. 3,000 FEVER claims took 76.9 min and ~$1.50; 1,267 LIAR claims took 32.5 min.
-
-### Stale column
-
-`forced_abstain` in `verdicts_fever_tuned.parquet` is **stale** — all `False`. It was populated during the `08` run with `GUARDRAIL_PCTL=0`, and the tuning script only overwrote `final_verdict` and `guardrail_policy`. To recompute the actual D-policy abstentions:
-
-```python
-fired = (df["llm_verdict"] != "NEI") & (df["final_verdict"] == "NEI")
-```
-
-Expected: 178 fired (~96 true NEI, ~82 non-NEI).
-
-### Corpus page gaps
-
-1,295 unique Wikipedia pages were referenced by eval gold evidence; 1,284 were found in the dump (11 missing, 0.8%). Those claims have incomplete gold evidence for citation scoring.
-
-### Label mapping (LIAR)
-
-LIAR's 6 labels were mapped into FEVER's 3-way space: `true`/`mostly-true` → SUPPORTED; `false`/`pants-fire` → REFUTED; `half-true`/`barely-true` → NEI. Original labels are preserved in `label`; the mapped label is `veracity`.
+**Research implication:** Citation rank connects evidence retrieval quality with uncertainty handling. This provides an empirical basis for using evidence quality as an abstention signal rather than relying exclusively on model-generated confidence.
 
 ---
 
-## Architecture
+## 5. Dataset and Experimental Setup
 
-```
-CLAIM
-  ├─▶ BM25 (top-10) ──────┐
-  │                        ├─▶ RRF fusion ──▶ Cross-encoder rerank ──▶ top-5 evidence
-  ├─▶ Dense MiniLM (top-10)┘
-  ▼
-LLM (gpt-4o-mini, JSON verdict + citations)
-  ▼
-Guardrail (D_citation_rank)
-  ▼
-FINAL VERDICT + evidence
-```
+Two public benchmark datasets were used.
 
-**Stack**: Python 3.11, PyTorch 2.6, sentence-transformers 6.3, FAISS 1.16, rank-bm25, FastAPI, Streamlit, MLflow (planned).
+| Dataset | Split | Claims | Label configuration |
+|---|---|---:|---|
+| FEVER | Train | 145,449 | Three classes |
+| FEVER | Shared-task development | 19,998 | Balanced classes |
+| FEVER | Evaluation sample | 3,000 | 1,000 per class |
+| LIAR | Train | 10,240 | Six original labels |
+| LIAR | Test | 1,267 | Mapped to three classes |
+
+### LIAR label mapping
+
+The original six LIAR labels were mapped into the three-class FEVER classification space:
+
+| Original LIAR labels | Mapped label |
+|---|---|
+| true, mostly-true | SUPPORTED |
+| false, pants-fire | REFUTED |
+| half-true, barely-true | NEI |
+
+The original LIAR labels are preserved in the `label` column, while the mapped classification is stored in `veracity`.
+
+### Evidence corpus
+
+The evidence corpus contains:
+
+- 18,354 sentences.
+- 1,284 Wikipedia pages.
+- 1,295 unique pages referenced by evaluation gold evidence.
+- 11 pages missing from the available Wikipedia dump.
+
+The corpus builder uses the pre-tokenised `lines` field in the FEVER Wikipedia dump to preserve alignment with gold evidence sentence IDs.
 
 ---
 
-## Quick start / reproduction
+## 6. Methodology and Technical Architecture
+
+### Retrieval
+
+The retrieval layer combines two complementary approaches:
+
+- **BM25:** Lexical retrieval based on term matching.
+- **Dense retrieval:** Semantic retrieval using all-MiniLM-L6-v2 embeddings.
+
+The candidate rankings are combined through Reciprocal Rank Fusion (RRF), using k = 60.
+
+### Reranking
+
+A cross-encoder reranks the fused candidates according to their relevance to the input claim.
+
+The top five evidence passages are passed to the verdict-generation stage.
+
+### Verdict generation
+
+The LLM, gpt-4o-mini, receives the claim and retrieved evidence and generates a structured JSON response containing:
+
+- Predicted verdict.
+- Supporting evidence identifiers.
+- Explanation.
+- Confidence information.
+
+### Abstention
+
+The D_citation_rank policy evaluates whether the evidence cited by the LLM appears sufficiently high in the reranked results.
+
+Where the citation-rank condition is not satisfied, the system abstains by returning NEI.
+
+---
+
+## 7. Technology Stack
+
+| Component | Technology |
+|---|---|
+| Programming language | Python 3.11 |
+| Deep learning | PyTorch 2.6 |
+| Dense embeddings | Sentence Transformers |
+| Vector search | FAISS |
+| Lexical retrieval | BM25 |
+| Ranking fusion | Reciprocal Rank Fusion |
+| Reranking | Cross-encoder |
+| Verdict generation | OpenAI gpt-4o-mini |
+| Backend API | FastAPI |
+| User interface | Streamlit |
+| Data processing | Pandas, NumPy |
+| Experiment environment | Conda |
+| Version control | Git and GitHub |
+| Experiment tracking | MLflow (planned) |
+
+---
+
+## 8. Installation and Reproduction
+
+### Requirements
+
+- Python 3.11.
+- Conda or another Python environment manager.
+- An NVIDIA GPU is recommended for faster local embedding and reranking.
+- An OpenAI API key for LLM verdict generation.
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/martins1205/factcheck-rag.git
+cd factcheck-rag
+```
+
+### 2. Create the environment
+
+```bash
+conda create -n rag_factcheck python=3.11 -y
+conda activate rag_factcheck
+```
+
+### 3. Install dependencies
 
 ```bash
 pip install -r requirements.txt
+```
 
-# 1. Data (one-time download)
-python src/data/01_load_inspect.py          # FEVER + LIAR → parquet
-python src/data/02_build_corpus.py          # Wikipedia sentence corpus
+### 4. Prepare datasets
 
-# 2. Baseline (TF-IDF LR)
+```bash
+python src/data/01_load_inspect.py
+python src/data/02_build_corpus.py
+```
+
+### 5. Run the baseline
+
+```bash
 python src/eval/03_baseline.py
+```
 
-# 3. Retrieval ablation
-python src/retrieval/04_embed_index.py      # MiniLM + FAISS
+### 6. Run retrieval experiments
+
+```bash
+python src/retrieval/04_embed_index.py
 python src/retrieval/05_bm25_index.py
 python src/retrieval/06_hybrid_rerank.py
-python src/retrieval/07_retrieve_nei.py     # top-up retrieval for NEI claims
+python src/retrieval/07_retrieve_nei.py
+```
 
-# 4. LLM verdicts (requires OPENAI_API_KEY)
-export OPENAI_API_KEY="sk-proj-..."
-export BACKEND=openai
-export SAMPLE=0
-export GUARDRAIL_PCTL=0                     # raw LLM, no guardrail
-python src/verdict/08_generate_verdicts.py  # ~77 min, ~$1.50
+### 7. Generate FEVER verdicts
 
-# 5. Guardrail tuning (offline, ~10 s)
-python src/eval/09_guardrail_tuning.py      # → verdicts_fever_tuned.parquet
+Set your API key securely as an environment variable.
 
-# 6. LIAR transfer
+PowerShell:
+
+```powershell
+$env:OPENAI_API_KEY = "YOUR_API_KEY"
+$env:BACKEND = "openai"
+$env:SAMPLE = "0"
+$env:GUARDRAIL_PCTL = "0"
+
+python src/verdict/08_generate_verdicts.py
+```
+
+This stage takes approximately 77 minutes and cost approximately $1.50 in the reported experiment. Actual costs may vary.
+
+### 8. Evaluate the abstention policies
+
+```bash
+python src/eval/09_guardrail_tuning.py
+```
+
+This produces the tuned FEVER verdict results.
+
+### 9. Run LIAR transfer experiments
+
+```bash
 python src/retrieval/07b_retrieve_liar.py
-python src/verdict/10_liar_verdicts.py      # ~33 min, ~$0.60
-
-# 7. Serving
-uvicorn src.api.app:app --port 8000                     # API
-streamlit run src/api/streamlit_app.py                  # UI (separate terminal)
+python src/verdict/10_liar_verdicts.py
 ```
 
-**Environment**: RTX 2050 (CUDA 11.8), conda env `rag_factcheck`.
+### 10. Start the application
 
----
+Open two terminals.
 
-## Repository layout
+Terminal 1 — FastAPI:
 
-```
-src/
-  data/
-    01_load_inspect.py       FEVER + LIAR download, label mapping, eval sample
-    02_build_corpus.py       Wikipedia sentence corpus (gold-page restricted)
-  retrieval/
-    04_embed_index.py        MiniLM embeddings + FAISS IndexFlatIP
-    05_bm25_index.py         BM25Okapi index + recall@k
-    06_hybrid_rerank.py      RRF fusion + cross-encoder rerank (FEVER)
-    07_retrieve_nei.py       retrieval top-up for NEI claims
-    07b_retrieve_liar.py     retrieval for LIAR test claims
-  verdict/
-    prompts.py               shared system prompt + few-shot + JSON parser
-    08_generate_verdicts.py  LLM verdicts on FEVER (3,000)
-    10_liar_verdicts.py      LLM verdicts on LIAR (1,267)
-  eval/
-    03_baseline.py           TF-IDF LR baseline (3 runs)
-    09_guardrail_tuning.py   8 guardrail policies, offline
-  api/
-    app.py                   FastAPI service
-    streamlit_app.py         Streamlit UI
-data/processed/
-  evidence_corpus.parquet        18,354 sentences / 1,284 pages
-  faiss.index                    18,354 × 384 MiniLM vectors
-  fever_train.parquet            145,449 claims
-  fever_eval.parquet             3,000 claims (1,000 per class)
-  liar_train.parquet             10,240 claims
-  liar_eval.parquet              1,267 claims (mapped)
-  hybrid_results.parquet         30,000 rows (top-10 × 3,000 claims)
-  hybrid_results_liar.parquet    12,670 rows
-  verdicts_fever.parquet         3,000 raw LLM verdicts (no guardrail)
-  verdicts_fever_tuned.parquet   3,000 verdicts with D_citation_rank — CANONICAL
-  verdicts_liar.parquet          1,267 LLM verdicts
-  baseline_predictions.parquet   5,534 rows (3 baseline runs)
-  baseline_metrics.csv
-  retrieval_metrics.csv          dense / bm25 / hybrid_rrf / hybrid_rerank
-  verdict_metrics.csv
-  verdict_metrics_liar.csv
-  guardrail_tuning.csv           8 policies
-  error_analysis_50.csv          pending
+```bash
+uvicorn src.api.app:app --host 127.0.0.1 --port 8000
 ```
 
+Terminal 2 — Streamlit:
+
+```bash
+streamlit run src/api/streamlit_app.py
+```
+
+The application interface should be available at:
+
+```text
+http://localhost:8501
+```
+
+FastAPI documentation:
+
+```text
+http://127.0.0.1:8000/docs
+```
+
+### Reproducibility note
+
+The large datasets, Parquet files, FAISS indexes and embedding files are excluded from GitHub because of their size.
+
+The committed metrics CSV files provide the reported experimental results without requiring the full pipeline to be executed.
+
+The reported retrieval results are based on the restricted FEVER-derived evidence corpus, not a full Wikipedia index.
+
 ---
 
-## Dataset preparation
+## 9. Repository Structure
 
-| Dataset | Split | Claims | Labels |
-|---|---|---|---|
-| FEVER | train | 145,449 | SUPPORTS 80,035 / REFUTES 29,775 / NEI 35,639 |
-| FEVER | shared_task_dev | 19,998 | balanced 6,666 / 6,666 / 6,666 |
-| FEVER | eval sample | 3,000 | 1,000 per class, stratified seed 42 |
-| LIAR | train | 10,240 | 6-level |
-| LIAR | test | 1,267 | mapped to 3-way: 449 / 341 / 477 |
-
-FEVER evidence is stored sentence-level in the `wiki-pages-*.jsonl` dump; the `lines` field is already pre-tokenised, so the corpus builder does **not** re-tokenise (that would break alignment with gold evidence `sentence_id`s).
+```text
+factcheck-rag/
+│
+├── .github/
+│   └── workflows/
+│       └── ci.yaml
+│
+├── src/
+│   ├── data/
+│   │   ├── 01_load_inspect.py
+│   │   └── 02_build_corpus.py
+│   │
+│   ├── retrieval/
+│   │   ├── 04_embed_index.py
+│   │   ├── 05_bm25_index.py
+│   │   ├── 06_hybrid_rerank.py
+│   │   ├── 07_retrieve_nei.py
+│   │   └── 07b_retrieve_liar.py
+│   │
+│   ├── verdict/
+│   │   ├── prompts.py
+│   │   ├── 08_generate_verdicts.py
+│   │   └── 10_liar_verdicts.py
+│   │
+│   ├── eval/
+│   │   ├── 03_baseline.py
+│   │   └── 09_guardrail_tuning.py
+│   │
+│   └── api/
+│       ├── app.py
+│       └── streamlit_app.py
+│
+├── data/
+│   └── processed/
+│       ├── baseline_metrics.csv
+│       ├── retrieval_metrics.csv
+│       ├── verdict_metrics.csv
+│       ├── verdict_metrics_liar.csv
+│       └── guardrail_tuning.csv
+│
+├── requirements.txt
+├── Dockerfile.dockerfile
+├── .gitignore
+└── README.md
+```
 
 ---
 
-## What's left
+## 10. Limitations and Critical Discussion
 
-| Item | Priority |
-|---|---|
-| LIAR diagnostic (top-1 score distribution + accuracy on committed predictions) | medium — confirms the corpus-coverage explanation |
-| Error analysis on 50 FEVER failures (`error_analysis_50.csv`) | high — last Phase 4 deliverable |
-| LIAR-specific corpus (`Option B`) | optional — would prove corpus coverage is the binding constraint |
-| Docker build + GitHub Actions CI (workflow file already written) | optional |
-| Demo screenshots (uvicorn + streamlit) | optional |
+### 10.1 Restricted evidence corpus
+
+The most important limitation is the restricted evidence corpus.
+
+The current corpus contains 18,354 sentences from 1,284 Wikipedia pages associated with FEVER evaluation gold evidence.
+
+Therefore, the retrieval results measure ranking performance within a known-plausible evidence collection. They do not represent end-to-end retrieval across the full 5.4-million-page Wikipedia dump.
+
+The reported recall values should consequently be treated as upper-bound estimates for this experimental setting.
+
+### 10.2 Cross-dataset generalisation
+
+The system performs poorly when transferred from FEVER to LIAR.
+
+The likely explanation is a mismatch between the FEVER-derived evidence corpus and the political topics in LIAR.
+
+However, this explanation requires further diagnostic experiments, including retrieval-score distributions and accuracy on claims where the model produces a definitive verdict.
+
+### 10.3 Model dependence
+
+The final reported experiments use gpt-4o-mini.
+
+A local Qwen2.5-1.5B-Instruct model was also investigated using 4-bit quantisation but did not produce acceptable citation precision or abstention behaviour.
+
+The reported LLM results therefore depend on an external model and its associated API costs.
+
+### 10.4 Citation faithfulness
+
+Matching citations against gold evidence pages is useful, but it does not fully establish semantic entailment.
+
+Future evaluation should investigate whether the cited passage directly supports the specific statements made in each generated explanation.
+
+### 10.5 Guardrail limitations
+
+The D_citation_rank policy improves the overall FEVER macro F1, but it also increases false abstentions.
+
+The results should therefore not be interpreted as proof that the policy is universally reliable. Its performance requires further testing on different datasets and evidence distributions.
+
+### 10.6 Data consistency
+
+The `forced_abstain` field in the saved `verdicts_fever_tuned.parquet` file is stale because it was populated during the original generation run with guardrail settings disabled.
+
+The actual abstention events should be reconstructed from the verdict columns:
+
+```python
+fired = (
+    (df["llm_verdict"] != "NEI") &
+    (df["final_verdict"] == "NEI")
+)
+```
+
+The reconstructed abstention count should be checked against the evaluation outputs before publishing a final dataset.
 
 ---
 
-## References
+## 11. Future Work
 
-- Thorne et al. **FEVER** (2018) — 185k Wikipedia claims with gold evidence
-- Wang. **LIAR** (2017) — 12.8k political statements, 6 truth labels
-- Karpukhin et al. **DPR** (2020) — dense passage retrieval
-- Lewis et al. **RAG** (2020) — retrieval-augmented generation
-- Reimers & Gurevych. **Sentence-BERT** (2019) — efficient sentence embeddings
-- Khattab & Zaharia. **ColBERT** (2020) — late-interaction retrieval
-- Asai et al. **Self-RAG** (2023) — reflection and adaptive retrieval
-- Min et al. **FActScore** (2023) — atomic-claim faithfulness scoring
-- Es et al. **RAGAS** (2023) — RAG faithfulness / context relevance metrics
+| Priority | Research extension | Purpose |
+|---|---|---|
+| High | Error analysis of 50 FEVER failures | Understand remaining classification errors |
+| Medium | LIAR retrieval diagnostics | Test the corpus-coverage explanation |
+| Medium | Full Wikipedia evidence indexing | Evaluate end-to-end retrieval |
+| Optional | LIAR-specific evidence corpus | Investigate cross-domain improvements |
+| Optional | Docker deployment | Improve portability |
+| Optional | MLflow experiment tracking | Improve experiment management |
+| Optional | Public demonstration interface | Make the prototype accessible |
+
+The next research stage should prioritise full-corpus retrieval and cross-domain evidence coverage. These extensions would help establish whether the observed performance improvements generalise beyond the restricted FEVER evaluation setting.
+
+---
+
+## 12. References
+
+- Thorne, J. et al. (2018) 'FEVER: a large-scale dataset for fact extraction and verification'. *Proceedings of NAACL-HLT*.
+- Wang, W.Y. (2017) 'Liar, liar pants on fire: A new benchmark dataset for fake news detection'. *Proceedings of ACL*.
+- Karpukhin, V. et al. (2020) 'Dense passage retrieval for open-domain question answering'. *Proceedings of EMNLP*.
+- Lewis, P. et al. (2020) 'Retrieval-augmented generation for knowledge-intensive NLP tasks'. *Advances in Neural Information Processing Systems*.
+- Reimers, N. and Gurevych, I. (2019) 'Sentence-BERT: Sentence embeddings using Siamese BERT-networks'. *Proceedings of EMNLP-IJCNLP*.
+- Khattab, O. and Zaharia, M. (2020) 'ColBERT: Efficient and effective passage search via contextualized late interaction over BERT'. *Proceedings of SIGIR*.
+- Asai, A. et al. (2023) 'Self-RAG: Learning to retrieve, generate, and critique through self-reflection'. *arXiv preprint*.
+- Min, S. et al. (2023) 'FActScore: Fine-grained atomic evaluation of factual precision in long form text generation'. *Proceedings of EMNLP*.
+- Es, S. et al. (2023) 'RAGAS: Automated evaluation of retrieval augmented generation'. *arXiv preprint*.
+
+---
+
+## 13. Project Status
+
+**Research prototype — experimental evaluation completed, further validation and deployment planned.**
+
+This project investigates how evidence retrieval, reranking, citation evaluation and abstention can contribute to more reliable automated claim verification.
+
+The findings demonstrate both the potential and limitations of retrieval-augmented language models, particularly when evidence coverage changes across datasets.
