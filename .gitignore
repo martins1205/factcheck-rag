@@ -1,0 +1,24 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Large datasets
+data/raw/
+data/processed/*.parquet
+data/processed/*.index
+data/processed/*.npy
+
+# Secrets
+.env
+.env.*
+*.key
+
+# Other files
+.vscode/
+.idea/
+.cache/
+.huggingface/
+
+*.parquet
