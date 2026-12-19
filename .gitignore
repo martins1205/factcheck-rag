@@ -22,3 +22,5 @@ data/processed/*.npy
 .huggingface/
 
 *.parquet
+# All Parquet files
+*.parquet
